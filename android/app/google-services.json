@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "919226222890",
+    "project_id": "tindatrack-d3f9d",
+    "storage_bucket": "tindatrack-d3f9d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:919226222890:android:fb0ba6d493f47e8ad3b653",
+        "android_client_info": {
+          "package_name": "com.example.tindatrack"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDjdaonoxdaTuQbd1k-UN7_APb0xbXjsuk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
