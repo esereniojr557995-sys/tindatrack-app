@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:tindatrack/models/product.dart';
 import 'package:tindatrack/services/image_service.dart';
@@ -7,7 +9,44 @@ import 'package:tindatrack/utils/format.dart';
 
 String _num(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();
 
+// ---------- validators: each returns a message, or null when the entry is fine ----------
+
+String? _validateName(String? v) {
+  final t = (v ?? '').trim();
+  if (t.isEmpty) return 'Enter the product name.';
+  if (t.length > 40) return 'Name is too long (40 characters at most).';
+  return null;
+}
+
+String? _validatePrice(String? v) {
+  final t = (v ?? '').trim();
+  if (t.isEmpty) return 'Enter the price.';
+  final n = double.tryParse(t);
+  if (n == null || n.isNaN || n.isInfinite) return 'Price must be a number, like 18.50.';
+  if (n < 0) return 'Price cannot be negative.';
+  if (n == 0) return 'Price must be more than 0.';
+  if (n > 1000000) return 'Price is too high (1,000,000 at most).';
+  if (t.contains('.') && t.split('.').last.length > 2) return 'Use at most 2 decimal places.';
+  return null;
+}
+
+String? _validateWhole(String? v, String label,
+    {bool required = true, int min = 0, int max = 100000}) {
+  final t = (v ?? '').trim();
+  if (t.isEmpty) return required ? 'Enter the ${label.toLowerCase()}.' : null;
+  final n = int.tryParse(t);
+  if (n == null) return '$label must be a whole number, like 10.';
+  if (n < 0) return '$label cannot be negative.';
+  if (n < min) return '$label must be at least $min.';
+  if (n > max) return '$label is too large ($max at most).';
+  return null;
+}
+
+// ---------- add / edit product ----------
+
 void productDialog(BuildContext context, [Product? p]) {
+  final messenger = ScaffoldMessenger.of(context);
+  final formKey = GlobalKey<FormState>();
   final name = TextEditingController(text: p?.name ?? '');
   final price = TextEditingController(text: p == null ? '' : _num(p.price));
   final stock = TextEditingController(text: p?.stock.toString() ?? '');
@@ -24,102 +63,129 @@ void productDialog(BuildContext context, [Product? p]) {
         return AlertDialog(
           title: Text(p == null ? 'New product' : 'Edit product'),
           scrollable: true,
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            const SizedBox(height: 8),
-            Row(children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Container(
-                  width: 72,
-                  height: 72,
-                  color: cs.surfaceContainerHighest,
-                  alignment: Alignment.center,
-                  child: uploading
-                      ? const SizedBox(
-                          width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5))
-                      : imageUrl != null
-                          ? Image.network(imageUrl!,
-                              width: 72,
-                              height: 72,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined))
-                          : Icon(Icons.image_outlined, size: 30, color: cs.onSurfaceVariant),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  OutlinedButton.icon(
-                    onPressed: uploading
-                        ? null
-                        : () async {
-                            if (!ImageService.configured) {
-                              setS(() => imgError =
-                                  'Photos are not set up yet. Add your Cloudinary details in lib/config/cloudinary_config.dart.');
-                              return;
-                            }
-                            setS(() {
-                              uploading = true;
-                              imgError = null;
-                            });
-                            try {
-                              final url = await ImageService.pickAndUpload();
-                              if (url != null) imageUrl = url;
-                            } catch (_) {
-                              imgError = 'Could not upload the photo. Check your internet and try again.';
-                            }
-                            setS(() => uploading = false);
-                          },
-                    icon: const Icon(Icons.add_a_photo_outlined),
-                    label: Text(imageUrl == null ? 'Add photo' : 'Change photo'),
+          content: Form(
+            key: formKey,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const SizedBox(height: 8),
+              Row(children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    width: 72,
+                    height: 72,
+                    color: cs.surfaceContainerHighest,
+                    alignment: Alignment.center,
+                    child: uploading
+                        ? const SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(strokeWidth: 2.5))
+                        : imageUrl != null
+                            ? Image.network(imageUrl!,
+                                width: 72,
+                                height: 72,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) =>
+                                    const Icon(Icons.broken_image_outlined))
+                            : Icon(Icons.image_outlined, size: 30, color: cs.onSurfaceVariant),
                   ),
-                  if (imageUrl != null && !uploading)
-                    TextButton(
-                        onPressed: () => setS(() => imageUrl = null),
-                        child: const Text('Remove photo')),
-                  if (imgError != null)
-                    Text(imgError!, style: TextStyle(fontSize: 11.5, color: cs.error)),
-                ]),
-              ),
-            ]),
-            const SizedBox(height: 14),
-            TextField(
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    OutlinedButton.icon(
+                      onPressed: uploading
+                          ? null
+                          : () async {
+                              if (!ImageService.configured) {
+                                setS(() => imgError =
+                                    'Photos are not set up yet. Add your Cloudinary details in lib/config/cloudinary_config.dart.');
+                                return;
+                              }
+                              setS(() {
+                                uploading = true;
+                                imgError = null;
+                              });
+                              try {
+                                final url = await ImageService.pickAndUpload();
+                                if (url != null) imageUrl = url;
+                              } on SocketException {
+                                imgError =
+                                    'No internet connection. Check your connection and try again.';
+                              } on TimeoutException {
+                                imgError = 'The upload took too long. Please try again.';
+                              } catch (_) {
+                                imgError = 'Could not upload the photo. Please try again.';
+                              }
+                              setS(() => uploading = false);
+                            },
+                      icon: const Icon(Icons.add_a_photo_outlined),
+                      label: Text(imageUrl == null ? 'Add photo' : 'Change photo'),
+                    ),
+                    if (imageUrl != null && !uploading)
+                      TextButton(
+                          onPressed: () => setS(() => imageUrl = null),
+                          child: const Text('Remove photo')),
+                    if (imgError != null)
+                      Text(imgError!, style: TextStyle(fontSize: 11.5, color: cs.error)),
+                  ]),
+                ),
+              ]),
+              const SizedBox(height: 14),
+              TextFormField(
                 controller: name,
                 autofocus: p == null,
                 textCapitalization: TextCapitalization.words,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                validator: _validateName,
                 decoration: const InputDecoration(
-                    labelText: 'Name', prefixIcon: Icon(Icons.sell_outlined))),
-            const SizedBox(height: 12),
-            TextField(
+                    labelText: 'Name', prefixIcon: Icon(Icons.sell_outlined)),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
                 controller: price,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(labelText: 'Price', prefixText: '${settings.currency} ')),
-            const SizedBox(height: 12),
-            Row(children: [
-              Expanded(
-                  child: TextField(
-                      controller: stock,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Stock'))),
-              const SizedBox(width: 12),
-              Expanded(
-                  child: TextField(
-                      controller: min,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Low at'))),
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                validator: _validatePrice,
+                decoration: InputDecoration(labelText: 'Price', prefixText: '${settings.currency} '),
+              ),
+              const SizedBox(height: 12),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: stock,
+                    keyboardType: TextInputType.number,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    validator: (v) => _validateWhole(v, 'Stock'),
+                    decoration: const InputDecoration(labelText: 'Stock'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: min,
+                    keyboardType: TextInputType.number,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    validator: (v) => _validateWhole(v, 'Low at', required: false),
+                    decoration: const InputDecoration(labelText: 'Low at'),
+                  ),
+                ),
+              ]),
             ]),
-          ]),
+          ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
             FilledButton(
               onPressed: uploading
                   ? null
                   : () {
+                      // Show a message under every field that has a problem.
+                      if (!(formKey.currentState?.validate() ?? false)) return;
                       final n = name.text.trim();
-                      final pr = double.tryParse(price.text);
-                      final st = int.tryParse(stock.text);
-                      final mn = int.tryParse(min.text) ?? settings.defaultMin;
-                      if (n.isEmpty || pr == null || st == null) return;
+                      final pr = double.parse(price.text.trim());
+                      final st = int.parse(stock.text.trim());
+                      final mnText = min.text.trim();
+                      final mn = mnText.isEmpty ? settings.defaultMin : int.parse(mnText);
                       if (p == null) {
                         store.addProduct(Product(
                             id: DateTime.now().microsecondsSinceEpoch.toString(),
@@ -128,15 +194,29 @@ void productDialog(BuildContext context, [Product? p]) {
                             stock: st,
                             minStock: mn,
                             imageUrl: imageUrl));
+                        Navigator.pop(ctx);
+                        messenger.showSnackBar(SnackBar(content: Text('$n added')));
                       } else {
+                        final unchanged = n == p.name &&
+                            pr == p.price &&
+                            st == p.stock &&
+                            mn == p.minStock &&
+                            imageUrl == p.imageUrl;
+                        if (unchanged) {
+                          Navigator.pop(ctx);
+                          messenger.showSnackBar(
+                              const SnackBar(content: Text('No changes to save')));
+                          return;
+                        }
                         p.name = n;
                         p.price = pr;
                         p.stock = st;
                         p.minStock = mn;
                         p.imageUrl = imageUrl;
                         store.update(p);
+                        Navigator.pop(ctx);
+                        messenger.showSnackBar(SnackBar(content: Text('Changes to $n saved')));
                       }
-                      Navigator.pop(ctx);
                     },
               child: const Text('Save'),
             ),
@@ -147,28 +227,40 @@ void productDialog(BuildContext context, [Product? p]) {
   );
 }
 
+// ---------- restock ----------
+
 void restockDialog(BuildContext context, Product p) {
+  final messenger = ScaffoldMessenger.of(context);
+  final formKey = GlobalKey<FormState>();
   final c = TextEditingController();
   showDialog(
     context: context,
-    builder: (_) => AlertDialog(
+    builder: (ctx) => AlertDialog(
       icon: const Icon(Icons.add_box_outlined),
       title: Text('Restock ${p.name}'),
-      content: TextField(
+      content: Form(
+        key: formKey,
+        child: TextFormField(
           controller: c,
           keyboardType: TextInputType.number,
           autofocus: true,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          validator: (v) => _validateWhole(v, 'Quantity', min: 1, max: 100000),
           decoration: InputDecoration(
-              labelText: 'Quantity to add', helperText: '${p.stock} in stock now')),
+              labelText: 'Quantity to add', helperText: '${p.stock} in stock now'),
+        ),
+      ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
         FilledButton(
           onPressed: () {
-            final q = int.tryParse(c.text);
-            if (q == null || q <= 0) return;
+            if (!(formKey.currentState?.validate() ?? false)) return;
+            final q = int.parse(c.text.trim());
             p.stock += q;
             store.update(p);
-            Navigator.pop(context);
+            Navigator.pop(ctx);
+            messenger.showSnackBar(
+                SnackBar(content: Text('Added $q to ${p.name}. Stock is now ${p.stock}')));
           },
           child: const Text('Add stock'),
         ),
@@ -176,6 +268,8 @@ void restockDialog(BuildContext context, Product p) {
     ),
   );
 }
+
+// ---------- sell (unchanged) ----------
 
 void sellDialog(BuildContext context, Product p) {
   if (p.stock <= 0) {

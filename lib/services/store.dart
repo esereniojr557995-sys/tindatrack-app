@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:tindatrack/models/product.dart';
 import 'package:tindatrack/models/sale.dart';
@@ -57,24 +58,50 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---- error messages ----
+  String _friendly(Object e) {
+    if (e is FirebaseException) {
+      switch (e.code) {
+        case 'permission-denied':
+          return 'You are not allowed to do that. Please sign out and sign in again.';
+        case 'unavailable':
+          return 'No internet connection. The change will be sent when you are back online.';
+        case 'not-found':
+          return 'That product no longer exists.';
+        case 'resource-exhausted':
+          return 'The free usage limit was reached. Please try again later.';
+      }
+    }
+    return 'Something went wrong. Please try again.';
+  }
+
+  void _run(Future<void> f, void Function(String message)? onError) {
+    unawaited(f.catchError((Object e) {
+      onError?.call(_friendly(e));
+    }));
+  }
+
   // ---- products (CREATE / UPDATE / DELETE) ----
-  void addProduct(Product p) => unawaited(_pc().doc(p.id).set(p.toJson()));
+  void addProduct(Product p, {void Function(String message)? onError}) =>
+      _run(_pc().doc(p.id).set(p.toJson()), onError);
 
   /// Call after editing a product's fields (edit form or restock).
-  void update(Product p) => unawaited(_pc().doc(p.id).set(p.toJson()));
+  void update(Product p, {void Function(String message)? onError}) =>
+      _run(_pc().doc(p.id).set(p.toJson()), onError);
 
-  void deleteProduct(Product p) => unawaited(_pc().doc(p.id).delete());
+  void deleteProduct(Product p, {void Function(String message)? onError}) =>
+      _run(_pc().doc(p.id).delete(), onError);
 
   /// Rebuilds screens that show store data (e.g. after a currency change).
   void refresh() => notifyListeners();
 
   /// Sells [qty] of [p]: lowers its stock and saves the sale in one batch.
-  void sell(Product p, int qty) {
+  void sell(Product p, int qty, {void Function(String message)? onError}) {
     final b = _db.batch();
     b.update(_pc().doc(p.id), {'stock': FieldValue.increment(-qty)});
     b.set(_sc().doc(),
         Sale(name: p.name, qty: qty, total: p.price * qty, time: DateTime.now()).toJson());
-    unawaited(b.commit());
+    _run(b.commit(), onError);
   }
 
   // ---- bulk operations (clear, restore, delete account) ----

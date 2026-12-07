@@ -34,7 +34,16 @@ class ProductTile extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true) store.deleteProduct(product);
+    if (ok != true || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final removed = product;
+    store.deleteProduct(removed,
+        onError: (m) => messenger
+            .showSnackBar(SnackBar(content: Text('Could not delete ${removed.name}. $m'))));
+    messenger.showSnackBar(SnackBar(
+      content: Text('${removed.name} deleted'),
+      action: SnackBarAction(label: 'Undo', onPressed: () => store.addProduct(removed)),
+    ));
   }
 
   @override
@@ -81,13 +90,13 @@ class ProductTile extends StatelessWidget {
                                 const Icon(Icons.image_not_supported_outlined)),
                       )
                     : Text(
-                  p.name.isEmpty ? '?' : p.name[0].toUpperCase(),
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: p.low ? cs.onErrorContainer : avFg,
-                  ),
-                ),
+                        p.name.isEmpty ? '?' : p.name[0].toUpperCase(),
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: p.low ? cs.onErrorContainer : avFg,
+                        ),
+                      ),
               ),
               const SizedBox(width: 14),
               Expanded(
