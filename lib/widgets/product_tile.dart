@@ -41,8 +41,10 @@ class ProductTile extends StatelessWidget {
         onError: (m) => messenger
             .showSnackBar(SnackBar(content: Text('Could not delete ${removed.name}. $m'))));
     messenger.showSnackBar(SnackBar(
-      content: Text('${removed.name} deleted'),
-      action: SnackBarAction(label: 'Undo', onPressed: () => store.addProduct(removed)),
+    content: Text('${removed.name} deleted'),
+    duration: const Duration(seconds: 5),
+    persist: false,
+    action: SnackBarAction(label: 'Undo', onPressed: () => store.addProduct(removed)),
     ));
   }
 
