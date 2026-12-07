@@ -35,9 +35,9 @@ TindaTrack helps small shop owners keep track of what they stock and what they s
 |---|---|---|
 | ![Sign in](screenshots/sign-in.jpg) | ![Create account](screenshots/create-account.jpg) | ![Inventory](screenshots/inventory.jpg) |
 
-| Sales | Profile | Export |
+| Sales | Export | Profile | 
 |---|---|---|
-| ![Sales](screenshots/sales.jpg) | ![Profile](screenshots/profile.jpg) | ![Export](screenshots/export.jpg) |
+| ![Sales](screenshots/sales.jpg) | ![ExportSales](screenshots/export.jpg) | ![Profile](screenshots/profile.jpg) |
 
 ## Download
 
