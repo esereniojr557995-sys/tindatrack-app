@@ -11,10 +11,13 @@ String _num(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStr
 
 // ---------- validators: each returns a message, or null when the entry is fine ----------
 
-String? _validateName(String? v) {
+String? _validateName(String? v, {String? exceptId}) {
   final t = (v ?? '').trim();
   if (t.isEmpty) return 'Enter the product name.';
   if (t.length > 40) return 'Name is too long (40 characters at most).';
+  final taken = store.products.any(
+      (x) => x.id != exceptId && x.name.trim().toLowerCase() == t.toLowerCase());
+  if (taken) return 'A product named "$t" already exists.';
   return null;
 }
 
@@ -46,6 +49,7 @@ String? _validateWhole(String? v, String label,
 
 void productDialog(BuildContext context, [Product? p]) {
   final messenger = ScaffoldMessenger.of(context);
+  void showErr(String m) => messenger.showSnackBar(SnackBar(content: Text(m)));
   final formKey = GlobalKey<FormState>();
   final name = TextEditingController(text: p?.name ?? '');
   final price = TextEditingController(text: p == null ? '' : _num(p.price));
@@ -137,7 +141,7 @@ void productDialog(BuildContext context, [Product? p]) {
                 autofocus: p == null,
                 textCapitalization: TextCapitalization.words,
                 autovalidateMode: AutovalidateMode.onUserInteraction,
-                validator: _validateName,
+                validator: (v) => _validateName(v, exceptId: p?.id),
                 decoration: const InputDecoration(
                     labelText: 'Name', prefixIcon: Icon(Icons.sell_outlined)),
               ),
@@ -187,13 +191,15 @@ void productDialog(BuildContext context, [Product? p]) {
                       final mnText = min.text.trim();
                       final mn = mnText.isEmpty ? settings.defaultMin : int.parse(mnText);
                       if (p == null) {
-                        store.addProduct(Product(
-                            id: DateTime.now().microsecondsSinceEpoch.toString(),
-                            name: n,
-                            price: pr,
-                            stock: st,
-                            minStock: mn,
-                            imageUrl: imageUrl));
+                        store.addProduct(
+                            Product(
+                                id: DateTime.now().microsecondsSinceEpoch.toString(),
+                                name: n,
+                                price: pr,
+                                stock: st,
+                                minStock: mn,
+                                imageUrl: imageUrl),
+                            onError: showErr);
                         Navigator.pop(ctx);
                         messenger.showSnackBar(SnackBar(content: Text('$n added')));
                       } else {
@@ -213,7 +219,7 @@ void productDialog(BuildContext context, [Product? p]) {
                         p.stock = st;
                         p.minStock = mn;
                         p.imageUrl = imageUrl;
-                        store.update(p);
+                        store.update(p, onError: showErr);
                         Navigator.pop(ctx);
                         messenger.showSnackBar(SnackBar(content: Text('Changes to $n saved')));
                       }
@@ -231,6 +237,7 @@ void productDialog(BuildContext context, [Product? p]) {
 
 void restockDialog(BuildContext context, Product p) {
   final messenger = ScaffoldMessenger.of(context);
+  void showErr(String m) => messenger.showSnackBar(SnackBar(content: Text(m)));
   final formKey = GlobalKey<FormState>();
   final c = TextEditingController();
   showDialog(
@@ -257,7 +264,7 @@ void restockDialog(BuildContext context, Product p) {
             if (!(formKey.currentState?.validate() ?? false)) return;
             final q = int.parse(c.text.trim());
             p.stock += q;
-            store.update(p);
+            store.update(p, onError: showErr);
             Navigator.pop(ctx);
             messenger.showSnackBar(
                 SnackBar(content: Text('Added $q to ${p.name}. Stock is now ${p.stock}')));
@@ -269,12 +276,12 @@ void restockDialog(BuildContext context, Product p) {
   );
 }
 
-// ---------- sell (unchanged) ----------
+// ---------- sell ----------
 
 void sellDialog(BuildContext context, Product p) {
+  final messenger = ScaffoldMessenger.of(context);
   if (p.stock <= 0) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('${p.name} is out of stock')));
+    messenger.showSnackBar(SnackBar(content: Text('${p.name} is out of stock')));
     return;
   }
   int qty = 1;
@@ -328,10 +335,10 @@ void sellDialog(BuildContext context, Product p) {
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
             FilledButton(
               onPressed: () {
-                store.sell(p, qty);
+                store.sell(p, qty,
+                    onError: (m) => messenger.showSnackBar(SnackBar(content: Text(m))));
                 Navigator.pop(ctx);
-                ScaffoldMessenger.of(context)
-                    .showSnackBar(SnackBar(content: Text('Sold $qty × ${p.name}')));
+                messenger.showSnackBar(SnackBar(content: Text('Sold $qty × ${p.name}')));
               },
               child: const Text('Confirm sale'),
             ),
