@@ -123,11 +123,11 @@ class ProductTile extends StatelessWidget {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 onSelected: (v) {
                   if (v == 'edit') productDialog(context, p);
-                  if (v == 'restock') restockDialog(context, p);
+                  if (v == 'stockin') stockInDialog(context, p);
                   if (v == 'delete') _confirmDelete(context);
                 },
                 itemBuilder: (_) => [
-                  _item('restock', Icons.add_box_outlined, 'Restock'),
+                  _item('stockin', Icons.move_to_inbox_outlined, 'Stock in'),
                   _item('edit', Icons.edit_outlined, 'Edit'),
                   _item('delete', Icons.delete_outline, 'Delete', color: cs.error),
                 ],

@@ -45,7 +45,7 @@ String? _validateWhole(String? v, String label,
   return null;
 }
 
-// ---------- add / edit product ----------
+// ---------- add / edit product (no stock here: use Stock in) ----------
 
 void productDialog(BuildContext context, [Product? p]) {
   final messenger = ScaffoldMessenger.of(context);
@@ -53,7 +53,6 @@ void productDialog(BuildContext context, [Product? p]) {
   final formKey = GlobalKey<FormState>();
   final name = TextEditingController(text: p?.name ?? '');
   final price = TextEditingController(text: p == null ? '' : _num(p.price));
-  final stock = TextEditingController(text: p?.stock.toString() ?? '');
   final min = TextEditingController(text: (p?.minStock ?? settings.defaultMin).toString());
   String? imageUrl = p?.imageUrl;
   bool uploading = false;
@@ -154,27 +153,19 @@ void productDialog(BuildContext context, [Product? p]) {
                 decoration: InputDecoration(labelText: 'Price', prefixText: '${settings.currency} '),
               ),
               const SizedBox(height: 12),
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: stock,
-                    keyboardType: TextInputType.number,
-                    autovalidateMode: AutovalidateMode.onUserInteraction,
-                    validator: (v) => _validateWhole(v, 'Stock'),
-                    decoration: const InputDecoration(labelText: 'Stock'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextFormField(
-                    controller: min,
-                    keyboardType: TextInputType.number,
-                    autovalidateMode: AutovalidateMode.onUserInteraction,
-                    validator: (v) => _validateWhole(v, 'Low at', required: false),
-                    decoration: const InputDecoration(labelText: 'Low at'),
-                  ),
-                ),
-              ]),
+              TextFormField(
+                controller: min,
+                keyboardType: TextInputType.number,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                validator: (v) => _validateWhole(v, 'Low at', required: false),
+                decoration: const InputDecoration(
+                    labelText: 'Low at', helperText: 'Marked low when the stock reaches this number'),
+              ),
+              if (p == null) ...[
+                const SizedBox(height: 10),
+                Text('New products start with 0 stock. Use Stock in to add stock.',
+                    style: Theme.of(ctx).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+              ],
             ]),
           ),
           actions: [
@@ -187,7 +178,6 @@ void productDialog(BuildContext context, [Product? p]) {
                       if (!(formKey.currentState?.validate() ?? false)) return;
                       final n = name.text.trim();
                       final pr = double.parse(price.text.trim());
-                      final st = int.parse(stock.text.trim());
                       final mnText = min.text.trim();
                       final mn = mnText.isEmpty ? settings.defaultMin : int.parse(mnText);
                       if (p == null) {
@@ -196,7 +186,7 @@ void productDialog(BuildContext context, [Product? p]) {
                                 id: DateTime.now().microsecondsSinceEpoch.toString(),
                                 name: n,
                                 price: pr,
-                                stock: st,
+                                stock: 0,
                                 minStock: mn,
                                 imageUrl: imageUrl),
                             onError: showErr);
@@ -205,7 +195,6 @@ void productDialog(BuildContext context, [Product? p]) {
                       } else {
                         final unchanged = n == p.name &&
                             pr == p.price &&
-                            st == p.stock &&
                             mn == p.minStock &&
                             imageUrl == p.imageUrl;
                         if (unchanged) {
@@ -216,7 +205,6 @@ void productDialog(BuildContext context, [Product? p]) {
                         }
                         p.name = n;
                         p.price = pr;
-                        p.stock = st;
                         p.minStock = mn;
                         p.imageUrl = imageUrl;
                         store.update(p, onError: showErr);
@@ -233,43 +221,55 @@ void productDialog(BuildContext context, [Product? p]) {
   );
 }
 
-// ---------- restock ----------
+// ---------- stock in (adds stock and saves a log entry) ----------
 
-void restockDialog(BuildContext context, Product p) {
+void stockInDialog(BuildContext context, Product p) {
   final messenger = ScaffoldMessenger.of(context);
   void showErr(String m) => messenger.showSnackBar(SnackBar(content: Text(m)));
   final formKey = GlobalKey<FormState>();
-  final c = TextEditingController();
+  final qty = TextEditingController();
+  final note = TextEditingController();
   showDialog(
     context: context,
     builder: (ctx) => AlertDialog(
-      icon: const Icon(Icons.add_box_outlined),
-      title: Text('Restock ${p.name}'),
+      icon: const Icon(Icons.move_to_inbox_outlined),
+      title: Text('Stock in: ${p.name}'),
+      scrollable: true,
       content: Form(
         key: formKey,
-        child: TextFormField(
-          controller: c,
-          keyboardType: TextInputType.number,
-          autofocus: true,
-          autovalidateMode: AutovalidateMode.onUserInteraction,
-          validator: (v) => _validateWhole(v, 'Quantity', min: 1, max: 100000),
-          decoration: InputDecoration(
-              labelText: 'Quantity to add', helperText: '${p.stock} in stock now'),
-        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextFormField(
+            controller: qty,
+            keyboardType: TextInputType.number,
+            autofocus: true,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
+            validator: (v) => _validateWhole(v, 'Quantity', min: 1, max: 100000),
+            decoration: InputDecoration(
+                labelText: 'Quantity to add', helperText: '${p.stock} in stock now'),
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: note,
+            maxLength: 60,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+                labelText: 'Note (optional)', hintText: 'e.g. delivery from supplier'),
+          ),
+        ]),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
         FilledButton(
           onPressed: () {
             if (!(formKey.currentState?.validate() ?? false)) return;
-            final q = int.parse(c.text.trim());
-            p.stock += q;
-            store.update(p, onError: showErr);
+            final q = int.parse(qty.text.trim());
+            final newStock = p.stock + q;
+            store.stockIn(p, q, note: note.text, onError: showErr);
             Navigator.pop(ctx);
             messenger.showSnackBar(
-                SnackBar(content: Text('Added $q to ${p.name}. Stock is now ${p.stock}')));
+                SnackBar(content: Text('Stock in: $q × ${p.name}. Stock is now $newStock')));
           },
-          child: const Text('Add stock'),
+          child: const Text('Stock in'),
         ),
       ],
     ),
@@ -281,7 +281,7 @@ void restockDialog(BuildContext context, Product p) {
 void sellDialog(BuildContext context, Product p) {
   final messenger = ScaffoldMessenger.of(context);
   if (p.stock <= 0) {
-    messenger.showSnackBar(SnackBar(content: Text('${p.name} is out of stock')));
+    messenger.showSnackBar(SnackBar(content: Text('${p.name} is out of stock. Use Stock in to add stock.')));
     return;
   }
   int qty = 1;

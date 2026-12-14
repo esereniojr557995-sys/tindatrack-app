@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:tindatrack/screens/inventory_page.dart';
+import 'package:tindatrack/screens/logs_page.dart';
 import 'package:tindatrack/screens/settings_page.dart';
 import 'package:tindatrack/screens/summary_page.dart';
 import 'package:tindatrack/services/settings.dart';
@@ -84,7 +85,12 @@ class _HomePageState extends State<HomePage> {
           Expanded(
             child: IndexedStack(
                 index: tab,
-                children: const [InventoryPage(), SummaryPage(), SettingsPage()]),
+                children: const [
+                  InventoryPage(),
+                  SummaryPage(),
+                  LogsPage(),
+                  SettingsPage(),
+                ]),
           ),
         ]),
       ),
@@ -107,6 +113,10 @@ class _HomePageState extends State<HomePage> {
               icon: Icon(Icons.receipt_long_outlined),
               selectedIcon: Icon(Icons.receipt_long),
               label: 'Sales'),
+          NavigationDestination(
+              icon: Icon(Icons.history_outlined),
+              selectedIcon: Icon(Icons.history),
+              label: 'Logs'),
           NavigationDestination(
               icon: Icon(Icons.person_outline),
               selectedIcon: Icon(Icons.person),

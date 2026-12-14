@@ -3,23 +3,26 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:tindatrack/models/product.dart';
 import 'package:tindatrack/models/sale.dart';
+import 'package:tindatrack/models/stock_in.dart';
 
 typedef _Col = CollectionReference<Map<String, dynamic>>;
 
-/// Products and sales of the signed-in account, kept in Cloud Firestore:
-///   users/{uid}/products/{id}   and   users/{uid}/sales/{autoId}
+/// Products, sales and stock-in logs of the signed-in account, kept in Cloud Firestore:
+///   users/{uid}/products/{id}, users/{uid}/sales/{autoId}, users/{uid}/stockins/{autoId}
 /// Firestore streams (snapshots) push every change into these lists, so the
 /// screens update by themselves. Firestore also keeps an offline copy on the
 /// phone, so the app keeps working without internet.
 class Store extends ChangeNotifier {
   List<Product> products = [];
   List<Sale> sales = [];
+  List<StockIn> stockIns = [];
   String _uid = '';
-  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _pSub, _sSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _pSub, _sSub, _iSub;
 
   FirebaseFirestore get _db => FirebaseFirestore.instance;
   _Col _pc([String? uid]) => _db.collection('users').doc(uid ?? _uid).collection('products');
   _Col _sc([String? uid]) => _db.collection('users').doc(uid ?? _uid).collection('sales');
+  _Col _ic([String? uid]) => _db.collection('users').doc(uid ?? _uid).collection('stockins');
 
   void _sortProducts() =>
       products.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
@@ -43,6 +46,11 @@ class Store extends ChangeNotifier {
         ..sort((a, b) => a.time.compareTo(b.time));
       notifyListeners();
     }, onError: (_) {});
+    _iSub = _ic().snapshots().listen((snap) {
+      stockIns = [for (final d in snap.docs) StockIn.fromJson(d.data(), id: d.id)]
+        ..sort((a, b) => a.time.compareTo(b.time));
+      notifyListeners();
+    }, onError: (_) {});
     await first.future.timeout(const Duration(seconds: 6), onTimeout: () {});
   }
 
@@ -50,10 +58,12 @@ class Store extends ChangeNotifier {
   void stop() {
     _pSub?.cancel();
     _sSub?.cancel();
-    _pSub = _sSub = null;
+    _iSub?.cancel();
+    _pSub = _sSub = _iSub = null;
     _uid = '';
     products = [];
     sales = [];
+    stockIns = [];
     notifyListeners();
   }
 
@@ -84,7 +94,7 @@ class Store extends ChangeNotifier {
   void addProduct(Product p, {void Function(String message)? onError}) =>
       _run(_pc().doc(p.id).set(p.toJson()), onError);
 
-  /// Call after editing a product's fields (edit form or restock).
+  /// Call after editing a product's details (the edit form).
   void update(Product p, {void Function(String message)? onError}) =>
       _run(_pc().doc(p.id).set(p.toJson()), onError);
 
@@ -93,6 +103,25 @@ class Store extends ChangeNotifier {
 
   /// Rebuilds screens that show store data (e.g. after a currency change).
   void refresh() => notifyListeners();
+
+  /// Stock in: adds [qty] to the product's stock and saves a log entry, in one batch.
+  void stockIn(Product p, int qty,
+      {String note = '', void Function(String message)? onError}) {
+    final b = _db.batch();
+    b.update(_pc().doc(p.id), {'stock': FieldValue.increment(qty)});
+    b.set(
+        _ic().doc(),
+        StockIn(
+                productId: p.id,
+                name: p.name,
+                qty: qty,
+                before: p.stock,
+                after: p.stock + qty,
+                note: note.trim(),
+                time: DateTime.now())
+            .toJson());
+    _run(b.commit(), onError);
+  }
 
   /// Sells [qty] of [p]: lowers its stock and saves the sale in one batch.
   void sell(Product p, int qty, {void Function(String message)? onError}) {
@@ -130,6 +159,7 @@ class Store extends ChangeNotifier {
   Future<void> clearAll() async {
     await _wipe(_pc());
     await _wipe(_sc());
+    await _wipe(_ic());
   }
 
   Future<void> restoreSales(List<Sale> s) async {
@@ -137,8 +167,10 @@ class Store extends ChangeNotifier {
     await _put(_sc(), [for (final x in s) x.toJson()]);
   }
 
+  /// Restores products and sales from a backup. Stock-in logs are kept as they are.
   Future<void> replaceAll(List<Product> p, List<Sale> s) async {
-    await clearAll();
+    await _wipe(_pc());
+    await _wipe(_sc());
     await _put(_pc(), [for (final x in p) x.toJson()], idKey: 'id');
     await _put(_sc(), [for (final x in s) x.toJson()]);
   }
@@ -147,6 +179,7 @@ class Store extends ChangeNotifier {
   Future<void> deleteEverything(String uid) async {
     await _wipe(_pc(uid), wait: true);
     await _wipe(_sc(uid), wait: true);
+    await _wipe(_ic(uid), wait: true);
   }
 
   // ---- reading ----
